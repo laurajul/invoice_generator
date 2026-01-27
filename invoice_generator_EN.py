@@ -5,6 +5,41 @@ from segno import helpers
 from datetime import datetime
 import yaml
 import markdown2
+import glob
+
+# Directories
+MD_DIR = 'md'
+PDF_DIR = 'pdf'
+LATEX_DIR = 'latex'
+
+
+def ensure_directories():
+    for directory in [MD_DIR, PDF_DIR, LATEX_DIR]:
+        os.makedirs(directory, exist_ok=True)
+
+
+def list_md_files():
+    md_files = glob.glob(os.path.join(MD_DIR, '*.md'))
+    if not md_files:
+        raise FileNotFoundError(f"No markdown files found in '{MD_DIR}/' directory.")
+    return sorted(md_files)
+
+
+def select_md_file():
+    md_files = list_md_files()
+    print("\nAvailable invoice templates:")
+    for i, f in enumerate(md_files, 1):
+        print(f"  {i}. {os.path.basename(f)}")
+
+    while True:
+        try:
+            choice = int(input("\nSelect a template (number): "))
+            if 1 <= choice <= len(md_files):
+                return md_files[choice - 1]
+            print(f"Please enter a number between 1 and {len(md_files)}")
+        except ValueError:
+            print("Please enter a valid number")
+
 
 def read_markdown_file(file_path):
     with open(file_path, 'r', encoding='utf-8') as file:
@@ -25,7 +60,7 @@ def parse_markdown(content):
     data = yaml.safe_load(front_matter)
     return data, md_content
 
-def generate_invoice(amount, recipient_name, recipient_address, recipient_city, recipient_country, invoice_number, data, md_content, output_filename):
+def generate_invoice(amount, invoice_number, data, md_content, output_filename):
     amount = float(amount)
     title = data['Title']
     salutation = data['Salutation']
@@ -33,12 +68,16 @@ def generate_invoice(amount, recipient_name, recipient_address, recipient_city, 
     tax_notice = data['TaxNotice']
     closing = data['Closing']
     unit = data['Unit']
+    recipient_name = data['Recipient_Name']
+    recipient_address = data['Recipient_Address']
+    recipient_city = data['Recipient_City']
+    recipient_country = data['Recipient_Country']
     
     qr_code = helpers.make_epc_qr(
         name=data['Beneficiary'],
         iban=data['IBAN'],
         amount=amount,
-        text='blabla',
+        text=invoice_number,
         encoding='utf-8'
     )
     qr_code_file = 'epc_qr_code.png'
@@ -49,7 +88,7 @@ def generate_invoice(amount, recipient_name, recipient_address, recipient_city, 
     latex_template = f"""
     \\documentclass[11pt,a4paper]{{article}}
     \\usepackage[utf8]{{inputenc}}
-    \\usepackage[ngerman]{{babel}}
+    \\usepackage[english]{{babel}}
     \\usepackage{{eurosym}}
     \\usepackage{{geometry}}
     \\usepackage{{graphicx}}
@@ -143,12 +182,26 @@ def generate_invoice(amount, recipient_name, recipient_address, recipient_city, 
 
 
 def compile_latex_to_pdf(latex_file):
+    base_name = os.path.splitext(os.path.basename(latex_file))[0]
+    log_file_path = os.path.join(LATEX_DIR, f'{base_name}_pdflatex.log')
+
     try:
-        with open('pdflatex.log', 'w') as log_file:
-            subprocess.run(['pdflatex', latex_file], check=True, stdout=log_file, stderr=log_file)
-        print(f"Successfully compiled {latex_file} to PDF.")
+        with open(log_file_path, 'w') as log_file:
+            subprocess.run(
+                ['pdflatex', '-interaction=nonstopmode', '-output-directory', LATEX_DIR, latex_file],
+                check=True, stdout=log_file, stderr=log_file
+            )
+
+        # Move PDF from latex/ to pdf/
+        pdf_in_latex = os.path.join(LATEX_DIR, f'{base_name}.pdf')
+        pdf_in_pdf_dir = os.path.join(PDF_DIR, f'{base_name}.pdf')
+        if os.path.exists(pdf_in_latex):
+            os.rename(pdf_in_latex, pdf_in_pdf_dir)
+            print(f"Successfully created {pdf_in_pdf_dir}")
+        else:
+            print(f"Warning: PDF not found at {pdf_in_latex}")
     except subprocess.CalledProcessError as e:
-        print(f"Error during PDF compilation. Check pdflatex.log for details.")
+        print(f"Error during PDF compilation. Check {log_file_path} for details.")
 
 def cleanup(files_to_remove):
     for file in files_to_remove:
@@ -170,33 +223,35 @@ def get_currency_symbol(currency):
     return currency_symbols.get(currency.lower(), currency)
 
 
+# Ensure output directories exist
+ensure_directories()
+
+# Select markdown template
+md_file_path = select_md_file()
+print(f"\nUsing template: {md_file_path}")
+
 # Get input from user
 amount = input("Enter the amount: ")
-recipient_name = input("Enter the recipient's name: ")
-recipient_address = input("Enter the recipient's address: ")
-recipient_city = input("Enter the recipient's city: ")
-recipient_country = input("Enter the recipient's country: ")
-invoice_number = input('Enter the invoice number:')
+invoice_number = input('Enter the invoice number: ')
 currency = input("Enter the currency (euro, dollar, franc, pound, etc.): ")
 currency_symbol = get_currency_symbol(currency)
 output_filename = input('Enter the filename to save the invoice (without .tex extension): ')
 if not output_filename.endswith('.tex'):
     output_filename += '.tex'
 
+# Put .tex file in latex/ directory
+output_filepath = os.path.join(LATEX_DIR, output_filename)
+
 # Read and parse the markdown file
-md_file_path = 'invoice_details.md'
 md_content = read_markdown_file(md_file_path)
 data, md_body = parse_markdown(md_content)
 
 # Generate the invoice
-latex_file = generate_invoice(amount, recipient_name, recipient_address, recipient_city, recipient_country, invoice_number, data, md_body, output_filename)
+latex_file = generate_invoice(amount, invoice_number, data, md_body, output_filepath)
 
 # Compile the LaTeX file to PDF
 compile_latex_to_pdf(latex_file)
 
-# List of files to remove after PDF generation
-files_to_remove = [latex_file, 'epc_qr_code.png', 'pdflatex.log', latex_file.replace('.tex', '.aux'), latex_file.replace('.tex', '.log')]
-
-# Cleanup intermediate files
-cleanup(files_to_remove)
+# Cleanup QR code (intermediate files stay in latex/)
+cleanup(['epc_qr_code.png'])
 

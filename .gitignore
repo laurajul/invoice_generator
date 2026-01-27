@@ -1,2 +1,6 @@
-invoice_details.md
+md/*
+pdf/*
+images/*
+latex/*
 *.pdf
+images
