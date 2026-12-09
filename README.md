@@ -7,9 +7,10 @@ This project is an Invoice Generator that creates an invoice with an EPC payment
 ## Features
 
 - Generate professional invoices in PDF format
-- Include EPC payment QR codes for easy payments
-- Customizable invoice details via `invoice_details.md`
-- Two versions available: English (`invoice_generator_EN.py`) and German (`invoice_generator_DE.py`)
+- Include EPC payment QR codes for easy payments (non-CHF)
+- For CHF invoices a Swiss QR bill (Einzahlungsschein, via `qrbill`) is appended as last page; needs `inkscape` for the SVG→PDF conversion. Optional front matter key `Recipient_Street` adds the debtor to the slip
+- Customizable invoice details via templates in `md/`
+- German and English via `--lang`
 
 ## Prerequisites
 
@@ -43,26 +44,21 @@ This project is an Invoice Generator that creates an invoice with an EPC payment
 
 ## Usage
 
-1. Ensure your conda environment is activated:
-    ```sh
-    conda activate invoice-generator
-    ```
+The generator is a non-interactive CLI (see `AGENTS.md` for the full guide):
 
-2. Run the English version of the invoice generator:
-    ```sh
-    python invoice_generator_EN.py
-    ```
+```sh
+cp examples/template_example.md md/rosalind_franklin.md   # demo template
+python invoice.py --list
+python invoice.py --template rosalind_franklin --amount 400 \
+    --number 20240712 --currency GBP --lang en
+```
 
-3. Or, run the German version of the invoice generator:
-    ```sh
-    python invoice_generator_DE.py
-    ```
-
-4. The generated invoice will be saved as `invoice.pdf` in the current directory.
+The PDF is written to `pdf/<number>.pdf`. Add `--json` for machine-readable output.
 
 ## Configuration
 
-- **invoice_details.md**: This file should be filled with the necessary details for your invoice. The details should include payment information, such as the recipient's bank details, amount, and other relevant text.
+Templates live in `md/` (YAML front matter, see `examples/template_example.md`) and contain
+sender, bank details, recipient and invoice text.
 
 ## Contributing
 

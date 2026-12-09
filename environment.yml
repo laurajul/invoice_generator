@@ -29,5 +29,6 @@ dependencies:
       - markdown==3.6
       - markdown2==2.5.0
       - pyyaml==6.0.1
+      - qrbill==1.2.0
       - segno==1.6.1
 prefix: /home/lauhp/anaconda3/envs/segno

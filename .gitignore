@@ -4,3 +4,15 @@ images/*
 latex/*
 *.pdf
 images
+
+# Private data: never commit
+clients/
+misc/
+.venv/
+*.tex
+.tex
+*.log
+.log
+*.aux
+*.svg
+epc_qr_code.png
